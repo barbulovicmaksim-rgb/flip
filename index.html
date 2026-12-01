@@ -306,12 +306,13 @@ setInterval(()=>{if(combo>0&&Date.now()-lastLand>=9000){combo=0;$('combo').textC
 
 /* controls */
 function stop(){window.removeEventListener('devicemotion',onMotion);running=false;phase='ground';$('go').textContent='Start session';$('go').classList.remove('on');setStatus('Paused. Tap Start to skate again.');try{wake&&wake.release()}catch(e){}wake=null;if(ac)whG.gain.value=0}
-$('go').addEventListener('click',()=>{initAudio();if(running){stop();return}startSession()});
-async function startSession(){
+const askMotion=()=>{try{if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function')return DeviceMotionEvent.requestPermission().catch(()=>'error')}catch(e){return Promise.resolve('error')}return Promise.resolve('granted')};
+$('go').addEventListener('click',()=>{if(running){initAudio();stop();return}const pm=askMotion();initAudio();startSession(pm)});
+async function startSession(pm){
   if(running)return;
   if(!window.isSecureContext){setStatus('Motion sensors only work on an https link. Host this file first.','err');return}
-  try{if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){const p=await DeviceMotionEvent.requestPermission();if(p!=='granted'){let fr=false;try{fr=window.self!==window.top}catch(e){fr=true}setStatus(fr?'This host wraps the game in a frame, which blocks the motion sensors. Use a host that serves the file directly.':'Motion access was denied. Fully close the tab, reopen the link and tap Allow.','err');return}}}
-  catch(e){setStatus('Could not ask for motion access in this view. Open the link in Safari or Chrome.','err');return}
+  const p=await (pm||askMotion());
+  if(p!=='granted'){let fr=false;try{fr=window.self!==window.top}catch(e){fr=true}setStatus(fr?'This host wraps the game in a frame, which blocks the motion sensors. Use a host that serves the file directly.':p==='error'?'Could not ask for motion access here. Open the link in Safari.':'Motion access is blocked for this site. Swipe Safari away in the app switcher to quit it, open the link again and tap Allow.','err');return}
   gotData=false;noGyro=false;lastT=0;calib=[];
   window.addEventListener('devicemotion',onMotion);running=true;
   $('go').textContent='Stop';$('go').classList.add('on');
@@ -355,7 +356,7 @@ sfx.lose=()=>{if(!ac)return;const t=ac.currentTime;[392,370,349,262].forEach((f,
 
 function cleanup(){const c=conn,p=peer;conn=null;peer=null;try{c&&c.close()}catch(e){}try{p&&p.destroy()}catch(e){}}
 function createGame(tries){
-  if(!libOk())return;initAudio();startSession();cleanup();
+  const pm=askMotion();if(!libOk())return;initAudio();startSession(pm);cleanup();
   isHost=true;me='h';const code=newCode();mpMsg('Creating game...');
   const p=new Peer(PID(code));peer=p;
   p.on('open',()=>{G={mode:'battle',phase:'lobby',names:{h:getName(),g:''},score:{h:0,g:0},letters:{h:0,g:0},setter:'h',turn:'h',set:null,winner:null,last:null,endsAt:0,rem:0};
@@ -367,7 +368,7 @@ function createGame(tries){
 function joinGame(){
   const code=$('codeIn').value.trim().toUpperCase();
   if(!/^[A-Z0-9]{4}$/.test(code)){mpMsg('Type the 4 character code.',true);return}
-  if(!libOk())return;initAudio();startSession();cleanup();
+  const pm=askMotion();if(!libOk())return;initAudio();startSession(pm);cleanup();
   isHost=false;me='g';mpMsg('Connecting...');
   const p=new Peer();peer=p;
   p.on('open',()=>{const c=p.connect(PID(code),{reliable:true});conn=c;wire(c);
@@ -399,7 +400,7 @@ function send(){
 }
 function startMatch(){
   if(!isHost||!G||!conn||!conn.open||!G.names.g)return;
-  initAudio();startSession();
+  const pm=askMotion();initAudio();startSession(pm);
   const s=Math.random()<.5?'h':'g';
   Object.assign(G,{phase:'countdown',score:{h:0,g:0},letters:{h:0,g:0},setter:s,turn:s,set:null,winner:null,last:null,endsAt:Date.now()+3000});
   send();updateRoom();
