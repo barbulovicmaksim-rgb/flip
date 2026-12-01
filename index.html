@@ -3,6 +3,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#121212">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Flip Skate">
 <title>Phone Flip Skate</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
@@ -14,7 +18,7 @@
    LAYOUT: score bar, deck stage, last trick stats, controls, trick book, log */
 :root{--bg:#121212;--grip:#1c1c1f;--ink:#f3eee4;--dim:#9a958c;--red:#ff4a2e;--sky:#58c4ff;--cream:#f2e3c6;--line:#2c2c30;color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+html,body{overscroll-behavior:none;-webkit-touch-callout:none;margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .wrap{max-width:560px;margin:0 auto;padding:10px 16px 48px}
 .hud{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:8px 0 12px;border-bottom:2px solid var(--line)}
@@ -89,6 +93,10 @@ summary{cursor:pointer;font-weight:800;min-height:28px}
 .seg button{flex:1;min-height:44px;border-radius:10px;border:2px solid var(--line);background:transparent;color:var(--ink);font:700 14px Inter,sans-serif;cursor:pointer}
 .seg button[aria-pressed=true]{border-color:var(--red);color:var(--red)}
 [hidden]{display:none!important}
+.lock{position:fixed;inset:0;z-index:50;background:linear-gradient(transparent 62%,#000c);touch-action:none;display:none;-webkit-user-select:none;user-select:none}
+.lock.on{display:block}
+.unl{position:absolute;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:14px 20px;border-radius:99px;background:#000d;color:var(--ink);font:800 15px Inter,sans-serif;border:2px solid #3a3a40;white-space:nowrap;touch-action:none}
+.unl i{flex:none;width:24px;height:24px;border-radius:50%;background:conic-gradient(var(--sky) calc(var(--p,0)*1turn),#3a3a40 0)}
 </style></head>
 <body><div class="wrap">
 <div class="hud">
@@ -118,8 +126,9 @@ summary{cursor:pointer;font-weight:800;min-height:28px}
   <button class="tog" id="stance" aria-pressed="false">Regular</button>
   <button class="tog" id="snd" aria-pressed="true">Sound on</button>
   <button class="tog" id="reset">Reset</button>
+  <button class="tog" id="lockBtn">Lock screen</button>
 </div>
-<p class="tip">Throw over a bed or couch. Flick along the long edge for flips, twist it flat for shove-its, send it end over end for impossibles. Catch it or let it land soft. Land screen up for Bolts (x1.5). Chain tricks within 9 seconds to build the combo.</p>
+<p class="tip">Throw over a bed or couch. Flick along the long edge for flips, twist it flat for shove-its, send it end over end for impossibles. Catch it or let it land soft. Land screen up for Bolts (x1.5). Chain tricks within 9 seconds to build the combo. The screen locks itself when a session starts, so stray touches do nothing. Hold the button at the bottom to unlock. For full screen with no Safari bars, tap Share, then Add to Home Screen, and play from that icon.</p>
 <section class="card" id="mp">
   <h3>Play a friend</h3>
   <div id="mpLobby">
@@ -154,6 +163,7 @@ summary{cursor:pointer;font-weight:800;min-height:28px}
 //# sourceMappingURL=peerjs.min.js.map
 
 </script>
+<div class="lock" id="lock"><div class="unl" id="unl"><i></i><span>Locked. Hold here to unlock</span></div></div>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -305,7 +315,7 @@ function render(){
 setInterval(()=>{if(combo>0&&Date.now()-lastLand>=9000){combo=0;$('combo').textContent='x1'}},500);
 
 /* controls */
-function stop(){window.removeEventListener('devicemotion',onMotion);running=false;phase='ground';$('go').textContent='Start session';$('go').classList.remove('on');setStatus('Paused. Tap Start to skate again.');try{wake&&wake.release()}catch(e){}wake=null;if(ac)whG.gain.value=0}
+function stop(){unlockScreen();window.removeEventListener('devicemotion',onMotion);running=false;phase='ground';$('go').textContent='Start session';$('go').classList.remove('on');setStatus('Paused. Tap Start to skate again.');try{wake&&wake.release()}catch(e){}wake=null;if(ac)whG.gain.value=0}
 const askMotion=()=>{try{if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function')return DeviceMotionEvent.requestPermission().catch(()=>'error')}catch(e){return Promise.resolve('error')}return Promise.resolve('granted')};
 $('go').addEventListener('click',()=>{if(running){initAudio();stop();return}const pm=askMotion();initAudio();startSession(pm)});
 async function startSession(pm){
@@ -325,6 +335,7 @@ async function startSession(pm){
     const m=cs.reduce((a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],[0,0,0]).map(x=>x/cs.length);
     sign=m[2]<0?-1:1;const n=Math.hypot(m[0],m[1],m[2])||1;v[0]=m[0]*sign/n;v[1]=m[1]*sign/n;v[2]=m[2]*sign/n;
     setStatus(Math.abs(m[2])/n<.8?'Ready (flat calibrates best). Throw a trick!':'Ready. Throw a trick!');
+    lockScreen();
   },700);
 }
 $('stance').onclick=()=>{st.goofy=!st.goofy;save();render()};
@@ -495,6 +506,24 @@ $('leave').onclick=leave;
 $('startMatch').onclick=startMatch;
 $('modeSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!isHost||!G||G.phase==='countdown'||G.phase==='live')return;G.mode=b.dataset.m;send();updateRoom()});
 addEventListener('pagehide',cleanup);
+
+/* screen lock */
+let locked=false,holdRaf=0,holdStart=0;
+const LK=$('lock'),UN=$('unl');
+function lockScreen(){if(locked)return;locked=true;try{document.activeElement&&document.activeElement.blur&&document.activeElement.blur()}catch(e){}LK.classList.add('on');window.scrollTo(0,0)}
+function unlockScreen(){locked=false;LK.classList.remove('on');holdEnd()}
+const swallow=e=>{if(e.cancelable)e.preventDefault()};
+for(const t of ['touchstart','touchmove','touchend','gesturestart','gesturechange','contextmenu','dblclick','click'])LK.addEventListener(t,swallow,{passive:false});
+document.addEventListener('gesturestart',swallow,{passive:false});
+document.addEventListener('touchmove',e=>{if(locked&&e.cancelable)e.preventDefault()},{passive:false});
+function holdBegin(e){holdStart=performance.now();cancelAnimationFrame(holdRaf);
+  const step=()=>{const k=Math.min(1,(performance.now()-holdStart)/1500);UN.style.setProperty('--p',k);
+    if(k>=1){unlockScreen();try{navigator.vibrate&&navigator.vibrate(30)}catch(err){}if(ac)sfx.beep(990,.08);return}
+    holdRaf=requestAnimationFrame(step)};holdRaf=requestAnimationFrame(step)}
+function holdEnd(){cancelAnimationFrame(holdRaf);UN.style.setProperty('--p',0)}
+UN.addEventListener('pointerdown',holdBegin);
+for(const t of ['pointerup','pointercancel','pointerleave'])UN.addEventListener(t,holdEnd);
+$('lockBtn').onclick=()=>{if(running)lockScreen();else setStatus('Start a session first, then lock.')};
 
 $('demo').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;initAudio();const r={...DEMO[+b.dataset.i][1]};const g=st.goofy?-1:1;r.spin*=g;r.flip*=g;sfx.pop();setStatus('In the air...','air');setTimeout(()=>resolve(r),r.air*1000)});
 render();
